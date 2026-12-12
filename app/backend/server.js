@@ -24,9 +24,10 @@ function createApp() {
       service: 'backend',
       commit: COMMIT,
       region: REGION,
-      // ECS sets EC2 metadata style variables for awsvpc tasks. The task id is
-      // the useful one: it proves which replica answered.
-      taskId: (process.env.ECS_CONTAINER_METADATA_URI_V4 || '').split('/').pop() || null,
+      // ECS injects the task metadata endpoint. The path carries the task id
+      // plus a suffix, so take the 32 hex characters and nothing else; that is
+      // the id list-tasks shows, which makes it comparable.
+      taskId: ((process.env.ECS_CONTAINER_METADATA_URI_V4 || '').match(/([0-9a-f]{32})/) || [])[0] || null,
       requestId: req.headers['x-request-id'] || null,
     });
   });
