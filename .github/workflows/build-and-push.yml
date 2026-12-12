@@ -63,6 +63,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: Build and push the backend
+        id: push-backend
         uses: docker/build-push-action@v6
         with:
           context: app/backend
@@ -76,6 +77,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       - name: Build and push the frontend
+        id: push-frontend
         uses: docker/build-push-action@v6
         with:
           context: app/frontend
@@ -86,12 +88,18 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-      - name: Confirm both images exist
+      # The push step fails the run if a push fails, so this records what went
+      # up rather than re-asking ECR. The role has no DescribeImages on purpose,
+      # and giving it one just to print a digest would be the wrong trade.
+      - name: Record what was pushed
         run: |
-          for repo in "$BACKEND_REPO" "$FRONTEND_REPO"; do
-            aws ecr describe-images \
-              --repository-name "$repo" \
-              --image-ids imageTag="$GITHUB_SHA" \
-              --query 'imageDetails[0].[repositoryName,imageTags,imageSizeInBytes]' \
-              --output text
-          done
+          {
+            echo "### Pushed images"
+            echo
+            echo "| image | digest |"
+            echo "| --- | --- |"
+            echo "| \`$BACKEND_REPO:$GITHUB_SHA\` | \`${{ steps.push-backend.outputs.digest }}\` |"
+            echo "| \`$FRONTEND_REPO:$GITHUB_SHA\` | \`${{ steps.push-frontend.outputs.digest }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "backend  ${{ steps.ecr.outputs.registry }}/$BACKEND_REPO@${{ steps.push-backend.outputs.digest }}"
+          echo "frontend ${{ steps.ecr.outputs.registry }}/$FRONTEND_REPO@${{ steps.push-frontend.outputs.digest }}"
