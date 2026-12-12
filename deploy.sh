@@ -160,6 +160,18 @@ else
     --capacity-providers FARGATE --settings name=containerInsights,value=enabled >/dev/null
   ok "$CLUSTER created"
 fi
+# Enforced separately because the settings on create-cluster did not stick:
+# the cluster came back with an empty settings list, so this is checked rather
+# than assumed, and update-cluster-settings is idempotent.
+INSIGHTS=$(awsq ecs describe-clusters --clusters "$CLUSTER" \
+  --query 'clusters[0].settings[?name==`containerInsights`].value' --output text)
+if [ "$INSIGHTS" = "enabled" ]; then
+  ok "container insights enabled"
+else
+  awsq ecs update-cluster-settings --cluster "$CLUSTER" \
+    --settings name=containerInsights,value=enabled >/dev/null
+  ok "container insights enabled by update-cluster-settings"
+fi
 
 say "Network"
 VPC_ID=$(awsq ec2 describe-vpcs --filters "Name=isDefault,Values=true" --query 'Vpcs[0].VpcId' --output text)

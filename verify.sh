@@ -83,7 +83,8 @@ check "task group ports" \
   "$(awsq ec2 describe-security-groups --group-ids "$TASKS_SG_ID" --query 'sort(SecurityGroups[0].IpPermissions[].FromPort)' --output text)" "3000	8080"
 check "task group accepts only the ALB group" \
   "$(awsq ec2 describe-security-groups --group-ids "$TASKS_SG_ID" \
-      --query 'SecurityGroups[0].IpPermissions[].UserIdGroupPairs[].GroupId' --output text | sort -u)" "$ALB_SG_ID"
+      --query 'SecurityGroups[0].IpPermissions[].UserIdGroupPairs[].GroupId' --output text \
+      | tr '\t' '\n' | sort -u | paste -sd, -)" "$ALB_SG_ID"
 check "task group has no world ingress" \
   "$(awsq ec2 describe-security-groups --group-ids "$TASKS_SG_ID" --query 'length(SecurityGroups[0].IpPermissions[?IpRanges[0].CidrIp==`0.0.0.0/0`])' --output text)" "0"
 
