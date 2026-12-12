@@ -221,6 +221,8 @@ ALB_DNS=$(awsq elbv2 describe-load-balancers --load-balancer-arns "$ALB_ARN" --q
 ok "dns $ALB_DNS"
 
 ensure_tg() { # name port path
+  # Everything except the ARN goes to stderr: the caller captures stdout, so a
+  # progress line here would be glued onto the ARN.
   local tg
   tg=$(awsq elbv2 describe-target-groups --names "$1" --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null || true)
   if [ -z "$tg" ] || [ "$tg" = "None" ]; then
@@ -230,9 +232,9 @@ ensure_tg() { # name port path
       --healthy-threshold-count 2 --unhealthy-threshold-count 3 \
       --matcher HttpCode=200 --query 'TargetGroups[0].TargetGroupArn' --output text)
     awsq elbv2 add-tags --resource-arns "$tg" --tags Key=Project,Value=$PROJECT Key=ManagedBy,Value=opencode >/dev/null 2>&1 || true
-    ok "target group $1, port $2, check $3"
+    ok "target group $1, port $2, check $3" >&2
   else
-    ok "target group $1 exists"
+    ok "target group $1 exists" >&2
   fi
   printf '%s' "$tg"
 }
