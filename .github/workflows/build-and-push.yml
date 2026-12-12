@@ -1,0 +1,97 @@
+name: Build and push images
+
+# The original workflow builds both images and then throws them away: no
+# login, no tag, no push, so the deployed services keep running whatever was
+# pushed by hand. It also uses a static access key kept in repository secrets.
+# This one pushes every commit, tags it with the commit, and uses OIDC.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-west-2
+  BACKEND_REPO: backend-api
+  FRONTEND_REPO: frontend-web
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/backend/package-lock.json
+      - name: Install
+        working-directory: app/backend
+        run: npm ci
+      - name: Test
+        working-directory: app/backend
+        run: npm test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    # Until the repository variable exists there is no account to push to, and
+    # the role does not exist either. Skip loudly rather than fail the run.
+    if: vars.AWS_ACCOUNT_ID != ''
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Assume the ECR role through OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/GitHubActionsEcrRole
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: gha-${{ github.run_id }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the backend
+        uses: docker/build-push-action@v6
+        with:
+          context: app/backend
+          push: true
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ env.BACKEND_REPO }}:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/${{ env.BACKEND_REPO }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push the frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: app/frontend
+          push: true
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ env.FRONTEND_REPO }}:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/${{ env.FRONTEND_REPO }}:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Confirm both images exist
+        run: |
+          for repo in "$BACKEND_REPO" "$FRONTEND_REPO"; do
+            aws ecr describe-images \
+              --repository-name "$repo" \
+              --image-ids imageTag="$GITHUB_SHA" \
+              --query 'imageDetails[0].[repositoryName,imageTags,imageSizeInBytes]' \
+              --output text
+          done

@@ -1,0 +1,26 @@
+# Local run, for checking the images before CI builds them.
+#
+#   docker compose up --build
+#   open http://localhost:8080
+#
+# The browser talks to nginx only; nginx proxies /api/ to the backend over the
+# compose network, which is the one place the "backend" hostname exists.
+
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        COMMIT_SHA: local
+    environment:
+      PORT: "3000"
+      AWS_REGION: eu-west-2
+    ports:
+      - "3000:3000"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:8080"
