@@ -68,6 +68,11 @@ jobs:
         with:
           context: app/backend
           push: true
+          # An index (provenance attestations) is a manifest list, and ECR basic
+          # scanning skips those: scan on push was configured and no scan ever
+          # ran. A single manifest is what this needs.
+          provenance: false
+          sbom: false
           build-args: |
             COMMIT_SHA=${{ github.sha }}
           tags: |
@@ -82,6 +87,8 @@ jobs:
         with:
           context: app/frontend
           push: true
+          provenance: false
+          sbom: false
           tags: |
             ${{ steps.ecr.outputs.registry }}/${{ env.FRONTEND_REPO }}:${{ github.sha }}
             ${{ steps.ecr.outputs.registry }}/${{ env.FRONTEND_REPO }}:latest
