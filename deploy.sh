@@ -160,17 +160,17 @@ else
     --capacity-providers FARGATE --settings name=containerInsights,value=enabled >/dev/null
   ok "$CLUSTER created"
 fi
-# Enforced separately because the settings on create-cluster did not stick:
-# the cluster came back with an empty settings list, so this is checked rather
-# than assumed, and update-cluster-settings is idempotent.
+# Container Insights is checked but not forced. The account-level setting is
+# disabled for this user and that wins: update-cluster-settings succeeds and
+# the cluster still reports no settings, which is why this does not retry.
 INSIGHTS=$(awsq ecs describe-clusters --clusters "$CLUSTER" \
   --query 'clusters[0].settings[?name==`containerInsights`].value' --output text)
 if [ "$INSIGHTS" = "enabled" ]; then
   ok "container insights enabled"
 else
-  awsq ecs update-cluster-settings --cluster "$CLUSTER" \
-    --settings name=containerInsights,value=enabled >/dev/null
-  ok "container insights enabled by update-cluster-settings"
+  ACCOUNT_INSIGHTS=$(awsq ecs list-account-settings --effective-settings \
+    --query 'settings[?name==`containerInsights`].value' --output text)
+  warn "container insights off: the account setting is '${ACCOUNT_INSIGHTS:-unknown}' and overrides the cluster"
 fi
 
 say "Network"

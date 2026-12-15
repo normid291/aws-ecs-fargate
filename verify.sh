@@ -65,9 +65,13 @@ done
 say "Cluster"
 check "cluster status" \
   "$(awsq ecs describe-clusters --clusters "$CLUSTER" --query 'clusters[0].status' --output text 2>/dev/null)" "ACTIVE"
-check "container insights" \
-  "$(awsq ecs describe-clusters --clusters "$CLUSTER" \
-      --query 'clusters[0].settings[?name==`containerInsights`].value' --output text 2>/dev/null)" "enabled"
+check "capacity providers" \
+  "$(awsq ecs describe-clusters --clusters "$CLUSTER" --query 'clusters[0].capacityProviders' --output text 2>/dev/null)" "FARGATE"
+# Reported, not asserted: the account-level setting disables Container Insights
+# and it wins over the cluster, so a green tick here would be a lie.
+warn "container insights is '$(awsq ecs describe-clusters --clusters "$CLUSTER" \
+  --query 'clusters[0].settings[?name==`containerInsights`].value' --output text 2>/dev/null)' (account setting: $(awsq ecs list-account-settings --effective-settings \
+  --query 'settings[?name==`containerInsights`].value' --output text 2>/dev/null))"
 
 say "Security groups"
 VPC_ID=$(awsq ec2 describe-vpcs --filters "Name=isDefault,Values=true" --query 'Vpcs[0].VpcId' --output text)
