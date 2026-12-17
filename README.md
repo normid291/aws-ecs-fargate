@@ -10,9 +10,9 @@ containerize a two service application, push the images to ECR, and run them on
 ECS with an ALB in front.
 
 **Status:** deployed and verified on 12 December 2026, re-verified on 15 December
-2026 at commit `d96fff2`. Everything below was read back from the account and
-from the live load balancer. The teardown record at the end says what happened
-when it was removed.
+2026 at commit `d96fff2`, and torn down on 17 December 2026. Everything below
+was read back from the account and from the live load balancer while it ran. The
+teardown record at the end says what the account reported afterwards.
 
 ## What it builds
 
@@ -235,13 +235,34 @@ what the brief asks for.
 
 It scales both services to zero, deletes them, waits for the tasks to release
 their network interfaces, deletes the cluster, the ALB, both target groups, both
-security groups with retries, both repositories with their images, and both log
-groups, then reads the account back and fails if anything survived.
+security groups with retries, both repositories with their images, the two
+service log groups and any Container Insights log group for the cluster, then
+reads the account back and fails if anything survived.
 
 It deliberately leaves the two IAM roles, and prints the four commands that
 remove them when you want them gone.
 
-**Record:** to be filled in after the teardown run.
+**Record:** run on 17 December 2026. The account was read back afterwards, not
+taken from the script's own output:
+
+| Check | After teardown |
+|---|---|
+| ECS cluster | record `INACTIVE`, 0 services, 0 running tasks |
+| ECS services, tasks, autoscaling targets | none |
+| Task definitions | 0 active |
+| Load balancers, target groups | 0 and 0 in `eu-west-2` |
+| Network interfaces, elastic IPs | 0 and 0 |
+| Security groups | only `default`, `sg-08af33420fb08593d` |
+| ECR repositories | 0 |
+| CloudWatch log groups | 0 in the region |
+| Load balancer DNS | no longer resolves |
+| IAM roles | both still present, intentionally |
+
+One leftover turned up and was removed: Container Insights writes to
+`/aws/ecs/containerinsights/aws-ecs-fargate/performance`, outside the `/ecs`
+prefix the first version of this script knew about, and it survived the run with
+6 MB across 29 streams. `cleanup.sh` now deletes that group by prefix and asserts
+it is gone.
 
 ## Tools
 
