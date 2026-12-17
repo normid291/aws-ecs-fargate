@@ -168,9 +168,13 @@ My own mistakes, found by running it:
    same second; a rerun worked.
 4. `create-cluster --settings name=containerInsights,value=enabled` was accepted
    and the cluster came back with an empty settings list. Two
-   `UpdateClusterSettings` calls in CloudTrail succeeded and changed nothing.
-   The account level setting for this user is `disabled` and it wins. The scripts
-   now report that rather than asserting a value they cannot change.
+   `UpdateClusterSettings` calls in CloudTrail succeeded; the cluster still
+   reports no settings, while a
+   `/aws/ecs/containerinsights/aws-ecs-fargate/performance` log group with 29
+   streams appeared, so insights did collect for a period and then stopped. The
+   account level setting for this user is `disabled`, which is the state it
+   settles in. The scripts now report that rather than asserting a value the
+   cluster does not report, and the teardown removes that log group too.
 5. My verifier compared one group ID against two copies of it, because the query
    returned one pair per port rule on a single tab joined line. Fixed by
    splitting before sorting.
@@ -208,9 +212,10 @@ what the brief asks for.
 - Tasks run in public subnets with public IPs, because there is no NAT. The
   security groups keep the container ports off the internet, but this is not a
   private network design.
-- Container Insights is off. The account setting for this user is `disabled` and
-  overrides the cluster, so there are no per task CPU and memory graphs beyond
-  the basic ECS metrics.
+- Container Insights is off in the end. The account setting for this user is
+  `disabled`, the cluster reports no settings, and a performance log group that
+  was briefly written to has since been removed with the cluster. There are no
+  per task CPU and memory graphs beyond the basic ECS metrics.
 - Scaling is on CPU only. There is no request count or queue depth signal.
 - No secrets. Nothing in this app needs one, which is why the task definitions
   hold only `PORT`, `AWS_REGION` and the commit. A real app would want Secrets

@@ -145,10 +145,28 @@ for lg in "/ecs/$PROJECT/backend" "/ecs/$PROJECT/frontend"; do
   awsq logs delete-log-group --log-group-name "$lg" >/dev/null 2>&1 && ok "$lg deleted" || ok "$lg already gone"
 done
 
+# Container Insights writes its own log group outside /ecs, so the two names
+# above miss it. It is created by the cluster the first time insights run,
+# which makes it easy to leave behind and it keeps billing for storage.
+while read -r lg; do
+  [ -n "$lg" ] || continue
+  if awsq logs delete-log-group --log-group-name "$lg" >/dev/null 2>&1; then
+    ok "$lg deleted"
+  else
+    bad "$lg could not be deleted"
+  fi
+done < <(awsq logs describe-log-groups \
+  --log-group-name-prefix "/aws/ecs/containerinsights/$PROJECT/" \
+  --query 'logGroups[].logGroupName' --output text | tr '\t' '\n')
+
 say "Reading the account back"
 LEFT=0
 if awsq ecs describe-clusters --clusters "$CLUSTER" --query 'clusters[0].status' --output text 2>/dev/null | grep -q ACTIVE; then
   bad "cluster still active"; LEFT=1
+elif awsq ecs describe-clusters --clusters "$CLUSTER" --query 'clusters[0].status' --output text 2>/dev/null | grep -q INACTIVE; then
+  # A deleted cluster stays visible as INACTIVE for a while. It runs nothing
+  # and bills nothing; saying so is better than pretending it is gone.
+  ok "cluster is INACTIVE, ECS keeps the record briefly"
 else ok "no cluster"; fi
 if awsq elbv2 describe-load-balancers --names "$ALB_NAME" >/dev/null 2>&1; then
   bad "load balancer still exists"; LEFT=1
@@ -169,6 +187,10 @@ for lg in "/ecs/$PROJECT/backend" "/ecs/$PROJECT/frontend"; do
     bad "$lg still exists"; LEFT=1
   else ok "$lg gone"; fi
 done
+if awsq logs describe-log-groups --log-group-name-prefix "/aws/ecs/containerinsights/$PROJECT/" \
+    --query 'length(logGroups)' --output text | grep -qv '^0$'; then
+  bad "the container insights log group still exists"; LEFT=1
+else ok "no container insights log group"; fi
 
 warn "IAM roles GitHubActionsEcrRole and EcsTaskExecutionRole were left on purpose"
 echo "     aws iam delete-role-policy --role-name GitHubActionsEcrRole --policy-name GitHubActionsEcrPush"
